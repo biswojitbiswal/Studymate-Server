@@ -1,79 +1,156 @@
-🟢 1. MongoDB — The Database
--------------------------------
-Think of MongoDB as:
-🧺 A big storage room where your app’s data lives permanently.
+src/
+│
+├── app.module.ts
+│
+├── common/
+│   ├── decorators/
+│   ├── guards/
+│   ├── interceptors/
+│   ├── filters/
+│   └── pipes/
+│
+├── config/
+│   ├── configuration.ts
+│   └── validation.ts
+│
+├── modules/
+│
+│   ├── ai/
+│   │   │
+│   │   ├── ai.module.ts
+│   │   ├── ai.constants.ts
+│   │   │
+│   │   ├── contracts/
+│   │   │   ├── ai-provider.interface.ts
+│   │   │   ├── ai-request.interface.ts
+│   │   │   └── ai-response.interface.ts
+│   │   │
+│   │   ├── providers/
+│   │   │   ├── ai-provider.factory.ts
+│   │   │   │
+│   │   │   ├── gemini/
+│   │   │   │   ├── gemini.provider.ts
+│   │   │   │   ├── gemini.module.ts
+│   │   │   │   └── gemini.mapper.ts
+│   │   │   │
+│   │   │   ├── openai/
+│   │   │   │   └── openai.provider.ts
+│   │   │   │
+│   │   │   └── anthropic/
+│   │   │       └── anthropic.provider.ts
+│   │   │
+│   │   ├── application/
+│   │   │   ├── ai.service.ts
+│   │   │   ├── ai-orchestrator.service.ts
+│   │   │   └── model-selector.service.ts
+│   │   │
+│   │   ├── capabilities/
+│   │   │   ├── text-generation/
+│   │   │   ├── streaming/
+│   │   │   ├── embeddings/
+│   │   │   ├── structured-output/
+│   │   │   ├── vision/
+│   │   │   └── speech/
+│   │   │
+│   │   ├── prompts/
+│   │   │   ├── prompt.interface.ts
+│   │   │   └── prompt-registry.service.ts
+│   │   │
+│   │   ├── policies/
+│   │   │   ├── ai-access.policy.ts
+│   │   │   ├── ai-usage.policy.ts
+│   │   │   └── ai-safety.policy.ts
+│   │   │
+│   │   ├── usage/
+│   │   │   ├── ai-usage.service.ts
+│   │   │   └── ai-usage.repository.ts
+│   │   │
+│   │   └── observability/
+│   │       ├── ai-logger.service.ts
+│   │       └── ai-metrics.service.ts
+│   │
+│   ├── study-assistant/
+│   │   ├── study-assistant.module.ts
+│   │   │
+│   │   ├── controllers/
+│   │   │   └── study-assistant.controller.ts
+│   │   │
+│   │   ├── services/
+│   │   │   └── study-assistant.service.ts
+│   │   │
+│   │   ├── dto/
+│   │   │   └── ask-question.dto.ts
+│   │   │
+│   │   ├── prompts/
+│   │   │   ├── student.prompt.ts
+│   │   │   └── tutor.prompt.ts
+│   │   │
+│   │   └── types/
+│   │
+│   ├── recommendations/
+│   │   ├── recommendations.module.ts
+│   │   ├── controllers/
+│   │   ├── services/
+│   │   ├── strategies/
+│   │   ├── dto/
+│   │   └── types/
+│   │
+│   ├── quiz-generator/
+│   │   ├── quiz-generator.module.ts
+│   │   ├── controllers/
+│   │   ├── services/
+│   │   ├── prompts/
+│   │   └── dto/
+│   │
+│   ├── rag/
+│   ├── ai-agents/
+│   ├── voice-ai/
+│   └── multi-agent/
+│
+└── shared/
+    ├── constants/
+    ├── enums/
+    └── utils/
 
-It is a NoSQL database — instead of tables (like MySQL), it stores data in documents (JSON format).
-
-Example data inside MongoDB:
-
-{
-  "_id": "6715f28b82d6",
-  "name": "Biswojit",
-  "email": "biswojit@gmail.com",
-  "age": 23
-}
-
-🧠 What MongoDB does:
-Stores data
-Organizes data in collection
-Supports queries (find, insert, update, delete)
-Handles indexing, performance, replication, backups
-It’s the engine of your data.
-
-2. Prisma — The Data Access Layer (ORM)
-----------------------------------------
-Think of Prisma as:
-🧑‍💻 A smart assistant that talks to MongoDB for you — cleanly, safely, and with TypeScript support.
-
-It’s not a database.
-
-It’s an ORM (Object Relational Mapper) → in simple terms, a tool to make database work easier in your backend code.
-
-Instead of writing raw queries like:
-
-db.users.find({ name: "Biswojit" })
-
-You write:
-
-const user = await prisma.user.findMany({
-  where: { name: "Biswojit" }
-});
-
-✨ What Prisma gives you:
-Auto-generated TypeScript types (super useful for bigger apps).
-Schema-based modeling (easy to maintain and change).
-Clean and structured queries.
-Middleware support (e.g., logging, auth checks).
-Easier migrations / schema evolution.
-Works with multiple databases — MongoDB, PostgreSQL, MySQL, etc.
-
-
-2. Winston:-
--------------
-- It is the actual logger engine
-
-3. winston-rotate-file:-
---------------------------
--We use it to write logs to files that rotate by date.
-
-4. nest-winston:-
--------------------
--Used to connect Winston into NestJS so Nest's logging goes through Winston.
-
-Order of caling exception filters:-
-Nest calls them in order:
-1. Prisma filter
-2. Mongo filter
-3. AllExceptions filter
-
-"start:dev": "nest start --watch --webpack"
 
 
 
 
--Endpoint-specific rate limits — login, registration, password reset, OTP, messaging.
--Input validation — reject malformed MongoDB IDs before database queries.
--Negative caching — temporarily cache valid-but-nonexistent resource IDs.
--404 abuse detection — detect clients repeatedly probing nonexistent resources.
--WebSocket rate limits and security logging.
+
+I recommend eventually having the following Database collections:
+Collection	Responsibility
+ai_conversations = Conversation metadata
+ai_messages = Individual messages
+ai_usage_logs = Token and request tracking
+ai_feedback	= Userfeedback
+ai_documents = Uploaded document metadata
+ai_embeddings = Embedding information, when introduced
+
+
+
+
+Milestone 1 — Central AI infrastructure
+Current milestone
+Step	File	Responsibility
+1	contracts/ai-request.interface.ts	Define what we send to an AI provider
+2	contracts/ai-response.interface.ts	Define the standard AI response
+3	contracts/ai-provider.interface.ts	Define what every AI provider must implement
+4	ai.constant.ts	Store AI-related constants and injection tokens
+5	providers/gemini/gemini.mapper.ts	Convert Gemini responses into our standard format
+6	providers/gemini/gemini.provider.ts	Communicate with Gemini
+7	providers/ai-provider.factory.ts	Provide the configured AI provider
+8	application/ai.service.ts	Central entry point for AI operations
+9	providers/gemini/gemini.module.ts	Register Gemini dependencies
+10	ai.module.ts	Connect and export our AI infrastructure
+
+We'll adjust the exact order if implementation dependencies require it.
+Milestone 2 — First AI feature
+We'll implement:
+1. study-assistant/dto/ — validate incoming requests.
+2. study-assistant/prompts/ — educational system instructions.
+3. study-assistant/services/ — study assistant business logic.
+4. study-assistant/controllers/ — API endpoints.
+5. study-assistant.module.ts — connect everything.
+Then we'll connect the frontend and test the complete request.
+Milestone 3 — Improve the AI system
+We'll add token tracking, error handling, usage limits, conversation persistence, streaming, and the other capabilities as we reach those phases in your roadmap.

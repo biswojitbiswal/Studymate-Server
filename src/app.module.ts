@@ -47,6 +47,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
 import { connection } from 'config/redis.config';
 import { UserThrottlerGuard } from 'common/guards/user-throttler.guard';
+import { AiModule } from 'ai/ai.module';
 
 
 @Module({
@@ -99,7 +100,8 @@ import { UserThrottlerGuard } from 'common/guards/user-throttler.guard';
     ChatModule,
     PayoutModule,
     AdminModule,
-    InvoiceModule
+    InvoiceModule,
+    AiModule
   ],
   providers: [
     {

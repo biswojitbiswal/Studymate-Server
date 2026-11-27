@@ -1,60 +1,84 @@
+# Name of the workflow, It makes the workflow easy to identify on the github's action tab
 name: Studynest CI
 
+# Defines the event that triggers the workflow. We want deployment automation to run when new code is pushed to the main branch.
 on:
   push:
     branches:
       - main
 
+# Groups workflow runs that share the same concurrency key. We don't want 2 production deployment running simultaneously. So, Github does not cancel currently running deployment bcoz of another run enter to the same group
 concurrency:
   group: studynest-production
   cancel-in-progress: false
 
+# Global Version veriable used to push and pull the image from Docker Hub. So that we have used github.sha as image tag.
 env:
   VERSION: ${{ github.sha }}
 
+
+# jobs - Defines the work GitHub Actions must perform.
 jobs:
+  # The ID of this job; we could name it something else.
   build:
+    # Runs the job on a GitHub-hosted Ubuntu runner.
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        # Downloads the repository code into the runner
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 24
+          # Sets up Node.js version 24.
           
       - name: Install dependencies
         run: npm ci
+        # Install dependencies from package-lock.json consistently
 
       - name: Build application
         run: npm run build
+        # Compiles our Nestjs backend
 
       - name: Run tests
         run: npm run test:ci
+        # Runs our automated tests
 
       - name: Login to Docker Hub
         uses: docker/login-action@v3
+        # A reusable Github Action that suthenticates Docker with Docker Hub
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Build Docker image
         run: docker build -t biswojit640/studynest-api:$VERSION .
+        #docker build	        Builds an image using a Dockerfile.
+        #-t	                  Assigns a name and tag to the image.
+        #biswojit640	        Docker Hub username/namespace.
+        #studynest-api	      Image repository name.
+        #$VERSION	            Unique commit SHA tag.
+        #.	                  Uses the current directory as the build context.
 
       - name: Push Docker image
         run: docker push biswojit640/studynest-api:$VERSION
-
+        # Push the Docker image into my docker hub
       
       - name: Deploy to EC2
         uses: appleboy/ssh-action@v1.2.2
+        # appleboy/ssh-action is a third-party GitHub Action that allows GitHub Actions to connect to a remote server through SSH and execute commands on that server.
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
           port: ${{ secrets.EC2_PORT }}
           envs: VERSION
+          # -z -> checks whether a string is empty.
+          # ${VERSION:-} -> If VERSION is set and non-empty, use its value. If VERSION is unset or empty, use an empty string.
+          # -s -> Does the file exist? Does it contain data (is its size greater than zero)?
           script: |
             set -eu
             if [ -z "${VERSION:-}" ]; then

@@ -29,6 +29,7 @@ async function bootstrap() {
   const allowedOrigins = [
     'http://localhost:3000',
     'https://studynest-jade.vercel.app',
+    'https://studynest.club',
     process.env.FRONT_END_URL,
   ].filter((origin): origin is string => Boolean(origin));
 
