@@ -214,7 +214,8 @@ export class AuthService {
                     expiresAt,
                 },
             });
-
+            console.log(accessToken);
+            
             // return accessToken + user + refreshPlain (we will set cookie in controller / proxy)
             return {
                 accessToken,

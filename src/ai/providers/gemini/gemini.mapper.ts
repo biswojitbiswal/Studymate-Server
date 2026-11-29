@@ -25,6 +25,7 @@ export class GeminiMapper {
                 ? {
                     inputTokens: usageMetadata.promptTokenCount ?? 0,
                     outputTokens: usageMetadata.candidatesTokenCount ?? 0,
+                    thoughtsTokenCount: usageMetadata.thoughtsTokenCount ?? 0,
                     totalTokens: usageMetadata.totalTokenCount ?? 0,
                 }
                 : undefined,

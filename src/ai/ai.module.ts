@@ -6,6 +6,7 @@ import { AI_PROVIDER, AI_PROVIDER_TYPE } from './ai.constant';
 import { AiService } from './application/ai.service';
 import { AiProviderFactory } from './providers/ai-provider.factory';
 import { GeminiModule } from './providers/gemini/gemini.module';
+import { AiRetryService } from './application/ai-retry.service';
 
 @Module({
     imports: [GeminiModule],
@@ -27,6 +28,7 @@ import { GeminiModule } from './providers/gemini/gemini.module';
         },
 
         AiService,
+        AiRetryService,
     ],
 
     exports: [AiService],

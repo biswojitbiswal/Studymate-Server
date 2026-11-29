@@ -92,7 +92,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    await this.turnstileService.verify(dto.turnstileToken, req.ip, 'signin');
+    // await this.turnstileService.verify(dto.turnstileToken, req.ip, 'signin');
     const {
       accessToken,
       refreshToken,

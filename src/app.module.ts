@@ -48,6 +48,7 @@ import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis'
 import { connection } from 'config/redis.config';
 import { UserThrottlerGuard } from 'common/guards/user-throttler.guard';
 import { AiModule } from 'ai/ai.module';
+import { StudyAssistantModule } from 'study-assistant/study-assistant.module';
 
 
 @Module({
@@ -101,7 +102,8 @@ import { AiModule } from 'ai/ai.module';
     PayoutModule,
     AdminModule,
     InvoiceModule,
-    AiModule
+    AiModule,
+    StudyAssistantModule
   ],
   providers: [
     {

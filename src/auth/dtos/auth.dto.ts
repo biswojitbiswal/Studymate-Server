@@ -45,10 +45,10 @@ export class SignupDto {
 }
 
 export class SigninDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(2048)
-  turnstileToken: string;
+  // @IsString()
+  // @IsNotEmpty()
+  // @MaxLength(2048)
+  // turnstileToken: string;
 
   @IsNotEmpty()
   @IsEmail()

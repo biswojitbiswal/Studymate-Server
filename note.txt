@@ -129,6 +129,74 @@ ai_embeddings = Embedding information, when introduced
 
 
 
+
+
+
+
+
+
+
+
+
+🚀 StudyNest running on port: 4040
+================== GenerateContentResponse {
+  sdkHttpResponse: {
+    headers: {
+      'alt-svc': 'h3=":443"; ma=2592000,h3-29=":443"; ma=2592000',
+      'content-encoding': 'gzip',
+      'content-type': 'application/json; charset=UTF-8',
+      date: 'Sat, 28 Nov 2026 18:55:54 GMT',
+      server: 'scaffolding on HTTPServer2',
+      'server-timing': 'gfet4t7; dur=11161',
+      'transfer-encoding': 'chunked',
+      vary: 'Origin, X-Origin, Referer',
+      'x-content-type-options': 'nosniff',
+      'x-frame-options': 'SAMEORIGIN',
+      'x-gemini-service-tier': 'standard',
+      'x-xss-protection': '0'
+    }
+  },
+  candidates: [ { content: [Object], finishReason: 'STOP', index: 0 } ],
+  modelVersion: 'gemini-3.8-flash',
+  responseId: 'ryMLa-bhI7DNqfkPxZG1wAQ',
+  usageMetadata: {
+    promptTokenCount: 400,
+    candidatesTokenCount: 89,
+    totalTokenCount: 719,
+    promptTokensDetails: [ [Object] ],
+    thoughtsTokenCount: 230,
+    serviceTier: 'standard'
+  }
+}
+
+
+
+11. You may answer questions about:
+   - Academic subjects
+   - Programming and technology
+   - General knowledge
+   - History and geography
+   - Science and mathematics
+   - Career guidance
+   - Exam preparation
+   - Learning strategies
+
+12. Do not act as a general-purpose assistant for unrelated
+    everyday tasks such as:
+    - Restaurant recommendations
+    - Shopping recommendations
+    - Personal entertainment requests
+    - Writing unrelated personal messages
+    - General lifestyle assistance
+
+13. If a request is unrelated to learning or educational
+    purposes, politely explain that you are designed to
+    assist with learning and educational activities.
+
+
+
+
+
 Milestone 1 — Central AI infrastructure
 Current milestone
 Step	File	Responsibility
