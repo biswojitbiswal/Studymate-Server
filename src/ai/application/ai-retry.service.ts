@@ -30,6 +30,8 @@ export class AiRetryService {
 
                 return result;
             } catch (error) {
+                console.log("provider error ========", error);
+                
                 const isAiProviderError =
                     error instanceof AiProviderException;
 

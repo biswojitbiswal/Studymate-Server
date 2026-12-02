@@ -1,5 +1,5 @@
 import { AiProviderType } from "../ai.constant";
-import { AiProviderException } from "../exceptions/ai-provider.exception";
+import { AiErrorMetadata, AiErrorType, AiProviderException } from "../exceptions/ai-provider.exception";
 
 export class AiErrorMapper {
 
@@ -10,42 +10,94 @@ export class AiErrorMapper {
 
         const err = error as any;
 
+        let parsedMessage: any;
+        try {
+            parsedMessage = typeof err?.message === 'string' ? JSON.parse(err.message) : undefined;
+        } catch {
+            parsedMessage = undefined;
+        }
+
+        const providerError = err?.error ?? parsedMessage?.error ?? {};
+
         const statusCode = Number(
             err?.status ??
             err?.statusCode ??
-            err?.error?.code ??
+            providerError?.code ??
             0
         ) || undefined;
 
-        const errorCode = err?.code;
+        const errorCode = err?.code ?? providerError?.status;
 
         const message =
-            err?.message ||
-            "Unknown AI provider error";
+            providerError?.message ?? err?.message ?? "Unknown AI provider error";
 
-        const networkErrors = [
-            "ECONNRESET",
-            "ETIMEDOUT",
-            "EAI_AGAIN",
-            "ECONNREFUSED",
-        ];
+        const details = err?.details ?? providerError?.details ?? []
 
-        const isNetworkError =
-            networkErrors.includes(errorCode);
+        const detailText = JSON.stringify(details);
 
-        const isRetryableStatus =
-            statusCode !== undefined &&
-            [429, 500, 502, 503, 504].includes(statusCode);
+        const isNetworkError = [
+            'ECONNRESET',
+            'ETIMEDOUT',
+            'EAI_AGAIN',
+            'ECONNREFUSED',
+        ].includes(errorCode);
 
-        // A 429 caused by a permanent quota limit
-        // should not be retried repeatedly.
         const isQuotaExhausted =
-            statusCode === 429 &&
-            /quota|daily limit|per.day|billing/i.test(message);
+            /daily limit|per.day|quota exceeded|billing|resource exhausted/i.test(
+                `${message} ${detailText}`,
+            );
+
+        const isRateLimited =
+            statusCode === 429 && !isQuotaExhausted;
+
+        const isTemporaryFailure =
+            [500, 502, 503, 504].includes(statusCode ?? 0);
+
+        let errorType: AiErrorType = 'UNKNOWN';
+
+        if (isQuotaExhausted) {
+            errorType = 'QUOTA_EXHAUSTED';
+        } else if (isRateLimited) {
+            errorType = 'RATE_LIMIT';
+        } else if (statusCode === 504) {
+            errorType = 'DEADLINE_EXCEEDED';
+        } else if (isNetworkError) {
+            errorType = 'NETWORK_ERROR';
+        } else if (isTemporaryFailure) {
+            errorType = 'SERVICE_UNAVAILABLE';
+        }
 
         const retryable =
-            (isNetworkError || isRetryableStatus) &&
-            !isQuotaExhausted;
+            errorType === 'RATE_LIMIT' ||
+            errorType === 'DEADLINE_EXCEEDED' ||
+            errorType === 'NETWORK_ERROR' ||
+            errorType === 'SERVICE_UNAVAILABLE';
+
+        const metadata: AiErrorMetadata = {};
+
+        // Extract quota information when the provider supplies it.
+        for (const detail of details) {
+            if (detail?.quotaId) {
+                metadata.quotaId = detail.quotaId;
+            }
+
+            if (detail?.quotaMetric) {
+                metadata.quotaMetric = detail.quotaMetric;
+            }
+
+            // RetryInfo may provide a duration such as "2s".
+            if (detail?.['@type']?.includes('RetryInfo')) {
+                const duration = detail?.retryDelay;
+
+                if (typeof duration === 'string') {
+                    const seconds = Number.parseFloat(duration);
+
+                    if (Number.isFinite(seconds)) {
+                        metadata.retryDelayMs = seconds * 1000;
+                    }
+                }
+            }
+        }
 
         return new AiProviderException(
             message,
@@ -53,6 +105,8 @@ export class AiErrorMapper {
             statusCode,
             retryable,
             error,
+            errorType,
+            metadata,
         );
     }
 }
