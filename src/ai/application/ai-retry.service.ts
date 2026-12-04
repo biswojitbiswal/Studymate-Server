@@ -6,10 +6,9 @@ import { AiProviderException } from '../exceptions/ai-provider.exception';
 export class AiRetryService {
     private readonly logger = new Logger(AiRetryService.name);
 
-    private readonly maxAttempts = 2;
+    private readonly maxAttempts = 3;
     private readonly baseDelayMs = 500;
-    private readonly maxDelayMs = 1000;
-
+    private readonly maxDelayMs = 10_000;
 
     async execute<T>(
         operation: () => Promise<T>,
@@ -30,8 +29,6 @@ export class AiRetryService {
 
                 return result;
             } catch (error) {
-                console.log("provider error ========", error);
-                
                 const isAiProviderError =
                     error instanceof AiProviderException;
 
@@ -55,8 +52,18 @@ export class AiRetryService {
                     this.maxDelayMs,
                 );
 
-                const delay = Math.floor(
+                const jitterDelay = Math.floor(
                     Math.random() * exponentialDelay,
+                );
+
+                const providerDelay =
+                    isAiProviderError
+                        ? error.metadata?.retryDelayMs
+                        : undefined;
+
+                const delay = Math.min(
+                    Math.max(jitterDelay, providerDelay ?? 0),
+                    this.maxDelayMs,
                 );
 
                 this.logger.warn(
@@ -64,13 +71,13 @@ export class AiRetryService {
                 );
 
                 await this.wait(delay);
+
                 attempt++;
             }
         }
 
         throw new Error('AI retry process ended unexpectedly');
     }
-
 
     private wait(milliseconds: number): Promise<void> {
         return new Promise((resolve) => {
