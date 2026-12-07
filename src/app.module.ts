@@ -64,6 +64,11 @@ import { StudyAssistantModule } from 'study-assistant/study-assistant.module';
           ttl: 60_000, // 1 minute
           limit: 10, // 20 requests per minute
         },
+        {
+          name: 'user',
+          ttl: 60_000,
+          limit: 10,
+        },
       ],
       storage: new ThrottlerStorageRedisService(connection)
     }),

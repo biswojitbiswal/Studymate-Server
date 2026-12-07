@@ -47,6 +47,22 @@ export class AiRetryService {
                     throw error;
                 }
 
+                const providerDelay = error.metadata?.retryDelayMs;
+
+                // Stop if the provider asks us to wait longer than our maximum.
+                if (
+                    providerDelay !== undefined &&
+                    Number.isFinite(providerDelay) &&
+                    providerDelay >= 0 &&
+                    providerDelay > this.maxDelayMs
+                ) {
+                    this.logger.warn(
+                        `Provider retry delay (${providerDelay}ms) exceeds maximum allowed delay (${this.maxDelayMs}ms). Stopping retries.`,
+                    );
+
+                    throw error;
+                }
+
                 const exponentialDelay = Math.min(
                     this.baseDelayMs * 2 ** (attempt - 1),
                     this.maxDelayMs,
@@ -56,15 +72,12 @@ export class AiRetryService {
                     Math.random() * exponentialDelay,
                 );
 
-                const providerDelay =
-                    isAiProviderError
-                        ? error.metadata?.retryDelayMs
-                        : undefined;
-
-                const delay = Math.min(
-                    Math.max(jitterDelay, providerDelay ?? 0),
-                    this.maxDelayMs,
-                );
+                const delay =
+                    providerDelay !== undefined &&
+                        Number.isFinite(providerDelay) &&
+                        providerDelay >= 0
+                        ? Math.max(jitterDelay, providerDelay)
+                        : jitterDelay;
 
                 this.logger.warn(
                     `Retrying attempt ${attempt + 1}/${this.maxAttempts} in ${delay}ms.`,

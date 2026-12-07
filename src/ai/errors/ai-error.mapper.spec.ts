@@ -53,4 +53,70 @@ describe('AiErrorMapper', () => {
     expect(result.errorType).toBe('NETWORK_ERROR');
     expect(result.retryable).toBe(true);
   });
+
+
+  it('should classify 503 as SERVICE_UNAVAILABLE', () => {
+    const error = {
+      status: 503,
+      message: 'Service temporarily unavailable.',
+    };
+
+    const result = AiErrorMapper.toProviderException(error, provider);
+
+    expect(result.errorType).toBe('SERVICE_UNAVAILABLE');
+    expect(result.retryable).toBe(true);
+  });
+
+  it('should extract quota metadata from structured details', () => {
+    const error = {
+      status: 429,
+      message: 'Quota exceeded.',
+      details: [
+        {
+          '@type': 'type.googleapis.com/google.rpc.QuotaFailure',
+          quotaId: 'requests-per-minute',
+          quotaMetric: 'generate_content_requests',
+        },
+      ],
+    };
+
+    const result = AiErrorMapper.toProviderException(error, provider);
+
+    expect(result.errorType).toBe('QUOTA_EXHAUSTED');
+    expect(result.retryable).toBe(false);
+    expect(result.metadata?.quotaId).toBe('requests-per-minute');
+    expect(result.metadata?.quotaMetric).toBe('generate_content_requests');
+  });
+
+  it('should extract RetryInfo delay', () => {
+    const error = {
+      status: 429,
+      message: 'Too many requests.',
+      details: [
+        {
+          '@type': 'type.googleapis.com/google.rpc.RetryInfo',
+          retryDelay: '2s',
+        },
+      ],
+    };
+
+    const result = AiErrorMapper.toProviderException(error, provider);
+
+    expect(result.errorType).toBe('RATE_LIMIT');
+    expect(result.metadata?.retryDelayMs).toBe(2000);
+  });
+
+  it('should handle malformed error details safely', () => {
+    const error = {
+      status: 429,
+      message: 'Too many requests.',
+      details: null,
+    };
+
+    const result = AiErrorMapper.toProviderException(error, provider);
+
+    expect(result.errorType).toBe('RATE_LIMIT');
+    expect(result.retryable).toBe(true);
+  });
+
 });
