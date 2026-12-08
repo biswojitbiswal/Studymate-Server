@@ -1249,27 +1249,26 @@ enum AIUsageStatus {
 }
 
 model AiUsageLog {
-  id             String    @id @default(auto()) @map("_id") @db.ObjectId
-  userId         String    @db.ObjectId
-  conversationId String?   @db.ObjectId
-  messageId      String?   @db.ObjectId
+  id             String           @id @default(auto()) @map("_id") @db.ObjectId
+  userId         String           @db.ObjectId
+  conversationId String?          @db.ObjectId
+  messageId      String?          @db.ObjectId
 
   feature        AIFeature
   provider       String
   model          String
 
-  inputToken     Int
-  outputToken    Int
-  totalToken     Int
+  inputToken     Int              @default(0)
+  outputToken    Int              @default(0)
+  thoughtsTokens Int              @default(0)
+  totalToken     Int              @default(0)
 
   status         AIUsageStatus
 
   createdAt      DateTime         @default(now())
 
   user           User             @relation(fields: [userId], references: [id])
-
   conversation   AIConversation?  @relation(fields: [conversationId], references: [id])
-
   message        AIMessage?       @relation(fields: [messageId], references: [id])
 
   @@index([userId, createdAt])
@@ -1282,53 +1281,53 @@ model AiUsageLog {
 
 
 model AiUsageDaily {
-  id                String   @id @default(auto()) @map("_id") @db.ObjectId
-  userId            String   @db.ObjectId
+  id                String        @id @default(auto()) @map("_id") @db.ObjectId
+  userId            String        @db.ObjectId
   date              DateTime
 
-  inputToken        Int      @default(0)
-  outputToken       Int      @default(0)
-  totalToken        Int      @default(0)
+  inputToken        Int           @default(0)
+  outputToken       Int           @default(0)
+  thoughtsTokens    Int           @default(0)
+  totalToken        Int           @default(0)
 
-  totalRequests     Int      @default(0)
-  estimatedCost     Float    @default(0)
+  totalRequests     Int           @default(0)
+  estimatedCost     Float         @default(0)
 
-  user              User     @relation(fields: [userId], references: [id])
+  user              User          @relation(fields: [userId], references: [id])
 
   @@unique([userId, date])
 }
 
 
 model AIConversation {
-  id            String        @id @default(auto()) @map("_id") @db.ObjectId
-  userId        String        @db.ObjectId
+  id            String              @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String              @db.ObjectId
 
   title         String
   feature       AIFeature
 
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
 
   messages      AIMessage[]
   usageLogs     AiUsageLog[]
 
-  user          User          @relation(fields: [userId], references: [id])
+  user          User                @relation(fields: [userId], references: [id])
 
   @@index([userId, updatedAt])
 }
 
 
 model AIMessage {
-  id             String   @id @default(auto()) @map("_id") @db.ObjectId
-  conversationId String   @db.ObjectId
+  id             String             @id @default(auto()) @map("_id") @db.ObjectId
+  conversationId String             @db.ObjectId
 
   role           AIMessageRole
   content        String
 
-  createdAt      DateTime @default(now())
+  createdAt      DateTime           @default(now())
 
-  conversation   AIConversation @relation(fields: [conversationId], references: [id])
-
+  conversation   AIConversation     @relation(fields: [conversationId], references: [id])
   usageLogs      AiUsageLog[]
 
   @@index([conversationId, createdAt])
