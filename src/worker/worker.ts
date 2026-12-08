@@ -8,9 +8,18 @@ import { InvoiceStatus, PrismaClient } from '@prisma/client';
 import { generateInvoicePdf } from 'invoice/invoice-generator';
 
 
+// const connection = new IORedis({
+//   host: process.env.ENV === "PROD" ? process.env.REDIS_HOST : "localhost",
+//   port: Number(process.env.REDIS_PORT) || 6379,
+//   maxRetriesPerRequest: null,
+// });
 const connection = new IORedis({
-  host: process.env.ENV === "PROD" ? process.env.REDIS_HOST : "localhost",
+  host: process.env.ENV === 'PROD'
+    ? process.env.REDIS_HOST
+    : 'localhost',
   port: Number(process.env.REDIS_PORT) || 6379,
+  password: process.env.REDIS_PASSWORD,
+  db: Number(process.env.REDIS_DB) || 1,
   maxRetriesPerRequest: null,
 });
 const prisma = new PrismaClient();
