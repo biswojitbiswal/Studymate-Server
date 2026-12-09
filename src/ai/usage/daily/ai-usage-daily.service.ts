@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { PrismaService } from "prisma/prisma.service";
 import { AIUsageData } from "./interfaces/ai-usage-data.interface";
+import { Prisma } from "@prisma/client";
 
 @Injectable()
 export class AIUsageDailyService {
@@ -113,7 +114,7 @@ export class AIUsageDailyService {
         };
     }
 
-    async incrementUsage(userId: string, usageData: AIUsageData) {
+    async incrementUsage(userId: string, usageData: AIUsageData, tx: Prisma.TransactionClient = this.prisma) {
         const {
             inputTokens,
             outputTokens,
@@ -136,7 +137,7 @@ export class AIUsageDailyService {
 
         const { start } = this.getTodayRange();
 
-        return this.prisma.aiUsageDaily.upsert({
+        return await tx.aiUsageDaily.upsert({
             where: {
                 userId_date: { userId, date: start },
             },
