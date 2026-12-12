@@ -1,34 +1,39 @@
-import { GenerateContentResponse } from "@google/genai";
-import { Injectable, NotFoundException } from "@nestjs/common";
-import { AI_PROVIDER_TYPE } from "ai/ai.constant";
-import { AiResponse } from "ai/contracts/ai-response.interface";
+import { GenerateContentResponse } from '@google/genai';
+import { Injectable } from '@nestjs/common';
+import { AI_PROVIDER_TYPE } from 'ai/ai.constant';
+import { AiResponse } from 'ai/contracts/ai-response.interface';
+import { isValidUsage } from '../../usage/usage-validation';
 
 @Injectable()
 export class GeminiMapper {
-    toAiResponse(
-        response: GenerateContentResponse,
-        model: string,
-    ): AiResponse {
-        const content = response.text;
-
-        if (!content) {
-            throw new NotFoundException('Gemini returned an empty response')
+  toAiResponse(response: GenerateContentResponse, model: string): AiResponse {
+    const content = response.text ?? '';
+    const usageMetadata = response.usageMetadata;
+    const usage = usageMetadata
+      ? {
+          inputTokens: usageMetadata.promptTokenCount,
+          outputTokens: usageMetadata.candidatesTokenCount ?? 0,
+          thoughtsTokens: usageMetadata.thoughtsTokenCount ?? 0,
+          totalTokens: usageMetadata.totalTokenCount,
         }
+      : undefined;
+    const finishReason = response.candidates?.[0]?.finishReason;
+    const blocked =
+      !!response.promptFeedback?.blockReason ||
+      (!!finishReason && !['STOP', 'MAX_TOKENS'].includes(finishReason));
 
-        const usageMetadata = response.usageMetadata;
-
-        return {
-            content,
-            provider: AI_PROVIDER_TYPE.GEMINI,
-            model,
-            usage: usageMetadata
-                ? {
-                    inputTokens: usageMetadata.promptTokenCount ?? 0,
-                    outputTokens: usageMetadata.candidatesTokenCount ?? 0,
-                    thoughtsTokenCount: usageMetadata.thoughtsTokenCount ?? 0,
-                    totalTokens: usageMetadata.totalTokenCount ?? 0,
-                }
-                : undefined,
-        };
-    }
+    return {
+      content,
+      provider: AI_PROVIDER_TYPE.GEMINI,
+      model,
+      outcome: blocked
+        ? 'blocked'
+        : !content.trim()
+          ? 'empty'
+          : finishReason === 'MAX_TOKENS'
+            ? 'truncated'
+            : 'success',
+      usage: isValidUsage(usage) ? usage : undefined,
+    };
+  }
 }

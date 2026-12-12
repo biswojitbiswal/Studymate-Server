@@ -1,7 +1,5 @@
-export interface AIUsageData {
-  inputTokens: number;
-  outputTokens: number;
-  thoughtsTokens: number;
-  totalTokens: number;
+import { AiUsage } from '../../../contracts/ai-response.interface';
+
+export interface AIUsageData extends AiUsage {
   estimatedCost?: number;
 }

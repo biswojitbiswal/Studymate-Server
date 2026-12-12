@@ -1,6 +1,10 @@
-import { AiRequest } from "./ai-request.interface";
-import { AiResponse } from "./ai-response.interface";
+import { AiRequest } from './ai-request.interface';
+import { AiResponse } from './ai-response.interface';
+import { AiProviderType } from '../ai.constant';
 
-export interface AiProvider{
-    generateText(request: AiRequest): Promise<AiResponse>
+export interface AiProvider {
+  readonly provider: AiProviderType;
+  readonly model: string;
+  countTokens(request: AiRequest): Promise<number>;
+  generateText(request: AiRequest): Promise<AiResponse>;
 }

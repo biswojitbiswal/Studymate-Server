@@ -67,6 +67,7 @@ model User {
   aiConversations         AIConversation[]
   aiUsageLogs             AiUsageLog[]
   aiUsageDaily            AiUsageDaily[]
+  aiExecutions            AIExecution[]
 
 
   createdAt               DateTime                  @default(now())
@@ -1244,8 +1245,40 @@ enum AIFeature {
 }
 
 enum AIUsageStatus {
+  PENDING
   SUCCESS
   FAILED
+  UNKNOWN
+}
+
+enum AIExecutionStatus {
+  STARTED
+  RECEIVED
+  COMPLETED
+  FAILED
+  UNKNOWN
+}
+
+// Request/accounting ledger only. This is not conversation history.
+model AIExecution {
+  id             String            @id @default(auto()) @map("_id") @db.ObjectId
+  userId         String            @db.ObjectId
+  requestId      String
+  fingerprint    String
+  feature        AIFeature
+  provider       String
+  model          String
+  status         AIExecutionStatus @default(STARTED)
+  response       Json?
+  failureStatus  Int?
+  attempts       Int               @default(0)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  user           User              @relation(fields: [userId], references: [id])
+  usageLogs      AiUsageLog[]
+
+  @@unique([userId, requestId])
+  @@index([status, updatedAt])
 }
 
 model AiUsageLog {
@@ -1264,6 +1297,14 @@ model AiUsageLog {
   totalToken     Int              @default(0)
 
   status         AIUsageStatus
+  executionId    String?          @db.ObjectId
+  execution      AIExecution?     @relation(fields: [executionId], references: [id])
+  attempt        Int?
+  usageKnown     Boolean          @default(true)
+  reservedTokens Int              @default(0)
+  quotaDate      DateTime?
+  errorCode      String?
+  estimatedCost  Float?
 
   createdAt      DateTime         @default(now())
 
@@ -1277,6 +1318,7 @@ model AiUsageLog {
   @@index([provider])
   @@index([feature])
   @@index([status])
+  @@index([executionId])
 }
 
 
@@ -1292,6 +1334,10 @@ model AiUsageDaily {
 
   totalRequests     Int           @default(0)
   estimatedCost     Float         @default(0)
+  reservedTokens    Int           @default(0)
+  unpricedRequests  Int           @default(0)
+  requestWindow    DateTime?
+  windowRequests   Int           @default(0)
 
   user              User          @relation(fields: [userId], references: [id])
 

@@ -1,4 +1,3 @@
-
 import { Module } from '@nestjs/common';
 
 import { AI_PROVIDER, AI_PROVIDER_TYPE } from './ai.constant';
@@ -7,30 +6,31 @@ import { AiService } from './application/ai.service';
 import { AiProviderFactory } from './providers/ai-provider.factory';
 import { GeminiModule } from './providers/gemini/gemini.module';
 import { AiRetryService } from './application/ai-retry.service';
+import { AIUsageModule } from './usage/ai-usage.module';
 
 @Module({
-    imports: [GeminiModule],
+  imports: [GeminiModule, AIUsageModule],
 
-    providers: [
-        AiProviderFactory,
+  providers: [
+    AiProviderFactory,
 
-        {
-            provide: AI_PROVIDER,
+    {
+      provide: AI_PROVIDER,
 
-            useFactory: (factory: AiProviderFactory) => {
-                const selectedProvider =
-                    process.env.AI_PROVIDER || AI_PROVIDER_TYPE.GEMINI;
+      useFactory: (factory: AiProviderFactory) => {
+        const selectedProvider =
+          process.env.AI_PROVIDER || AI_PROVIDER_TYPE.GEMINI;
 
-                return factory.create(selectedProvider);
-            },
+        return factory.create(selectedProvider);
+      },
 
-            inject: [AiProviderFactory],
-        },
+      inject: [AiProviderFactory],
+    },
 
-        AiService,
-        AiRetryService,
-    ],
+    AiService,
+    AiRetryService,
+  ],
 
-    exports: [AiService],
+  exports: [AiService],
 })
-export class AiModule { }
+export class AiModule {}

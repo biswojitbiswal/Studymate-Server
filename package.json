@@ -16,7 +16,8 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
-    "test:ci": "jest --ci --runInBand"
+    "test:ci": "jest --ci --runInBand",
+    "db:prepare-ai": "prisma db push && node scripts/prepare-ai-usage.cjs"
   },
   "dependencies": {
     "@getbrevo/brevo": "^5.0.4",
@@ -105,6 +106,9 @@
       "^.+\\.(t|j)s$": "ts-jest"
     },
     "moduleNameMapper": {
+      "^ai/(.*)$": "<rootDir>/ai/$1",
+      "^prisma/(.*)$": "<rootDir>/prisma/$1",
+      "^study-assistant/(.*)$": "<rootDir>/study-assistant/$1",
       "^src/(.*)$": "<rootDir>/$1",
       "^common/(.*)$": "<rootDir>/common/$1"
     },

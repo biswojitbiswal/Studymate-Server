@@ -1,16 +1,16 @@
 export type AiMessageRole = 'user' | 'assistant';
 
 export interface AiMessage {
-    role: AiMessageRole;
-    content: string;
+  role: AiMessageRole;
+  content: string;
 }
 
-export interface AiRequest{
-    messages: AiMessage[];
+export interface AiRequest {
+  messages: AiMessage[];
 
-    systemInstruction?: string;
+  systemInstruction?: string;
 
-    temprate?: number;
+  temperature?: number;
 
-    maxOutputTokens?: number;
+  maxOutputTokens?: number;
 }

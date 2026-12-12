@@ -51,11 +51,16 @@ export class AllExceptionFilter implements ExceptionFilter {
       const message =
         typeof response === 'string'
           ? response
-          : (response as any).message ?? 'An error occurred';
+          : ((response as any).message ?? 'An error occurred');
 
       return res.status(status).json({
         error: 1,
         message,
+        ...(typeof response === 'object' &&
+        response !== null &&
+        typeof (response as { requestId?: unknown }).requestId === 'string'
+          ? { requestId: (response as { requestId: string }).requestId }
+          : {}),
       });
     }
 

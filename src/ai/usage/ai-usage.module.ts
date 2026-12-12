@@ -5,29 +5,27 @@ import { AIUsageLogService } from './usage-logs/ai-usage-log.service';
 import { AIUsageDailyService } from './daily/ai-usage-daily.service';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { AIUsageService } from './ai-usage.service';
-
+import { AIExecutionService } from './ai-execution.service';
 
 @Module({
-  imports: [
-    PrismaModule,
-  ],
+  imports: [PrismaModule],
 
-  controllers: [
-    AIUsageController,
-  ],
+  controllers: [AIUsageController],
 
   providers: [
     AIUsageLimitService,
     AIUsageLogService,
     AIUsageDailyService,
-    AIUsageService
+    AIUsageService,
+    AIExecutionService,
   ],
 
   exports: [
     AIUsageLimitService,
     AIUsageLogService,
     AIUsageDailyService,
-    AIUsageService
+    AIUsageService,
+    AIExecutionService,
   ],
 })
 export class AIUsageModule {}
