@@ -8,6 +8,7 @@ import {
   ParseEnumPipe,
   UseGuards,
   BadRequestException,
+  Query,
 } from '@nestjs/common';
 import { AuthGuard } from 'common/guards/auth.guard';
 import { Roles as UserRole } from '@prisma/client';
@@ -25,6 +26,9 @@ import {
   UpdateAIUsageLimitStatusDto,
 } from './limits/dtos/ai-usage-limit.dto';
 import { AIUsageLimitService } from './limits/ai-usage-limit.service';
+import { AIActivityService } from './ai-activity.service';
+import { AIAdminUsageService } from './ai-admin-usage.service';
+import { AdminUsageQueryDto } from './dtos/admin-usage-query.dto';
 
 @Controller({ path: 'ai-usage', version: '1' })
 @UseGuards(AuthGuard, RolesGuard)
@@ -33,6 +37,8 @@ export class AIUsageController {
     private readonly usageLimitService: AIUsageLimitService,
     private readonly usageService: AIUsageService,
     private readonly executions: AIExecutionService,
+    private readonly activity: AIActivityService,
+    private readonly adminUsage: AIAdminUsageService,
   ) {}
 
   @Get('me')
@@ -44,6 +50,18 @@ export class AIUsageController {
   @Get('accounting/pending')
   getPendingAccounting() {
     return this.executions.getPendingAccounting();
+  }
+
+  @Roles('STUDENT')
+  @Get('me/activity')
+  getMyActivity(@GetCurrentUser() user: { id: string }) {
+    return this.activity.getActivity(user.id);
+  }
+
+  @Roles('ADMIN')
+  @Get('overview')
+  getOverview(@Query() query: AdminUsageQueryDto) {
+    return this.adminUsage.getOverview(query);
   }
 
   @Roles('ADMIN')

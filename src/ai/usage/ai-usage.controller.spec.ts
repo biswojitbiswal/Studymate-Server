@@ -10,6 +10,8 @@ import { AIUsageController } from './ai-usage.controller';
 import { AIUsageService } from './ai-usage.service';
 import { AIExecutionService } from './ai-execution.service';
 import { AIUsageLimitService } from './limits/ai-usage-limit.service';
+import { AIActivityService } from './ai-activity.service';
+import { AIAdminUsageService } from './ai-admin-usage.service';
 import { StudyAssistantController } from '../../study-assistant/controllers/study-assistant.controller';
 import { StudyAssistantService } from '../../study-assistant/services/study-assistant.service';
 
@@ -33,6 +35,7 @@ describe('AI HTTP access and validation', () => {
     getPendingAccounting: jest.fn(async () => []),
     reconcile: jest.fn(),
   };
+  const overview = { getOverview: jest.fn(async (query) => query) };
 
   beforeAll(async () => {
     @Module({
@@ -49,6 +52,11 @@ describe('AI HTTP access and validation', () => {
         { provide: AIUsageService, useValue: usage },
         { provide: AIUsageLimitService, useValue: limits },
         { provide: AIExecutionService, useValue: executions },
+        { provide: AIAdminUsageService, useValue: overview },
+        {
+          provide: AIActivityService,
+          useValue: { getActivity: async (userId) => ({ userId, days: [] }) },
+        },
       ],
     })
     class TestModule {}
@@ -67,6 +75,33 @@ describe('AI HTTP access and validation', () => {
     await app?.close();
   });
   beforeEach(() => jest.clearAllMocks());
+
+  it('restricts usage overview to administrators and validates query limits', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/ai-usage/overview')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/api/v1/ai-usage/overview')
+      .set('Authorization', `Bearer ${token('student')}`)
+      .expect(403);
+    await request(app.getHttpServer())
+      .get('/api/v1/ai-usage/overview?limit=51')
+      .set('Authorization', `Bearer ${token('admin')}`)
+      .expect(400);
+    expect(overview.getOverview).not.toHaveBeenCalled();
+    await request(app.getHttpServer())
+      .get(
+        '/api/v1/ai-usage/overview?startDate=2026-12-01&endDate=2026-12-19&page=2&userId=spoof',
+      )
+      .set('Authorization', `Bearer ${token('admin')}`)
+      .expect(200)
+      .expect({
+        startDate: '2026-12-01',
+        endDate: '2026-12-19',
+        page: 2,
+        limit: 10,
+      });
+  });
 
   it('rejects unauthenticated AI requests', async () => {
     await request(app.getHttpServer())
@@ -125,6 +160,20 @@ describe('AI HTTP access and validation', () => {
       .set('Authorization', `Bearer ${token('student')}`)
       .expect(403);
     expect(executions.getPendingAccounting).not.toHaveBeenCalled();
+  });
+  it('restricts activity to the authenticated student and ignores spoofed owner parameters', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/ai-usage/me/activity')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/api/v1/ai-usage/me/activity')
+      .set('Authorization', `Bearer ${token('tutor')}`)
+      .expect(403);
+    await request(app.getHttpServer())
+      .get('/api/v1/ai-usage/me/activity?userId=another-user')
+      .set('Authorization', `Bearer ${token('student')}`)
+      .expect(200)
+      .expect({ userId: 'student', days: [] });
   });
   it('allows administrators to review pending accounting', async () => {
     await request(app.getHttpServer())

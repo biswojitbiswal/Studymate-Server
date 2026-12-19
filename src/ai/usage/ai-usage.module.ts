@@ -6,6 +6,8 @@ import { AIUsageDailyService } from './daily/ai-usage-daily.service';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { AIUsageService } from './ai-usage.service';
 import { AIExecutionService } from './ai-execution.service';
+import { AIActivityService } from './ai-activity.service';
+import { AIAdminUsageService } from './ai-admin-usage.service';
 
 @Module({
   imports: [PrismaModule],
@@ -13,6 +15,8 @@ import { AIExecutionService } from './ai-execution.service';
   controllers: [AIUsageController],
 
   providers: [
+    AIAdminUsageService,
+    AIActivityService,
     AIUsageLimitService,
     AIUsageLogService,
     AIUsageDailyService,
