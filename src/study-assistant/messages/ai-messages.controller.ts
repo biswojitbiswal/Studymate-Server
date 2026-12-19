@@ -4,7 +4,7 @@ import { GetCurrentUserId } from '../../common/decorator/get-current-user-id.dec
 import { AuthGuard } from '../../common/guards/auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { ParseMongoIdPipe } from '../../common/pipes/parse-mongo-id.pipe';
-import { AIHistoryQueryDto } from '../conversations/dtos/conversation.dto';
+import { AIMessageHistoryQueryDto } from './dtos/message.dto';
 import { AIMessagesService } from './ai-messages.service';
 
 @Controller({
@@ -20,7 +20,7 @@ export class AIMessagesController {
   list(
     @GetCurrentUserId() userId: string,
     @Param('conversationId', ParseMongoIdPipe) conversationId: string,
-    @Query() query: AIHistoryQueryDto,
+    @Query() query: AIMessageHistoryQueryDto,
   ) {
     return this.messages.list(userId, conversationId, query);
   }

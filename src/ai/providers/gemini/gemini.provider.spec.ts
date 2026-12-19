@@ -36,9 +36,14 @@ describe('GeminiProvider request mapping', () => {
     const count = sdk.models.countTokens.mock.calls[0][0];
     const generation = sdk.models.generateContent.mock.calls[0][0];
     expect(count.contents).toEqual(generation.contents);
-    expect(count.config.systemInstruction).toBe(
-      generation.config.systemInstruction,
-    );
+    expect(count.config.systemInstruction).toBeUndefined();
+    expect(
+      count.config.httpOptions.extraBody.generateContentRequest.contents,
+    ).toEqual(generation.contents);
+    expect(
+      count.config.httpOptions.extraBody.generateContentRequest
+        .systemInstruction.parts[0].text,
+    ).toBe(generation.config.systemInstruction);
     expect(generation.config).toMatchObject({
       temperature: 0.7,
       maxOutputTokens: 500,

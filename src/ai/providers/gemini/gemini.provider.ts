@@ -61,13 +61,36 @@ export class GeminiProvider implements AiProvider {
   async countTokens(request: AiRequest): Promise<number> {
     let totalTokens: number | undefined;
     try {
+      const contents = request.messages.map((message) => ({
+        role: message.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: message.content }],
+      }));
       const response = await this.genAi.models.countTokens({
         model: this.model,
-        contents: request.messages.map((message) => ({
-          role: message.role === 'assistant' ? 'model' : 'user',
-          parts: [{ text: message.content }],
-        })),
-        config: { systemInstruction: request.systemInstruction },
+        contents,
+        // Developer API supports the full prompt via generateContentRequest.
+        // The SDK's config.systemInstruction is restricted to Vertex mode.
+        // extraBody carries the REST field until the SDK exposes it directly.
+        config: {
+          httpOptions: {
+            extraBody: {
+              contents: undefined,
+              generateContentRequest: {
+                model: this.model.startsWith('models/')
+                  ? this.model
+                  : `models/${this.model}`,
+                contents,
+                ...(request.systemInstruction
+                  ? {
+                      systemInstruction: {
+                        parts: [{ text: request.systemInstruction }],
+                      },
+                    }
+                  : {}),
+              },
+            },
+          },
+        },
       });
       totalTokens = response.totalTokens;
     } catch (error) {

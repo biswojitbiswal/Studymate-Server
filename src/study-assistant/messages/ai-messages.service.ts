@@ -13,8 +13,7 @@ import { AiResponse } from '../../ai/contracts/ai-response.interface';
 import { AIExecutionService } from '../../ai/usage/ai-execution.service';
 import { isValidUsage } from '../../ai/usage/usage-validation';
 import { AIConversationsService } from '../conversations/ai-conversations.service';
-import { AIHistoryQueryDto } from '../conversations/dtos/conversation.dto';
-import { SendAIMessageDto } from './dtos/message.dto';
+import { AIMessageHistoryQueryDto, SendAIMessageDto } from './dtos/message.dto';
 
 export interface AITurn {
   userId: string;
@@ -42,12 +41,19 @@ export class AIMessagesService {
     private readonly executions: AIExecutionService,
   ) {}
 
-  async list(userId: string, conversationId: string, query: AIHistoryQueryDto) {
+  async list(
+    userId: string,
+    conversationId: string,
+    query: AIMessageHistoryQueryDto,
+  ) {
     await this.conversations.requireOwned(userId, conversationId);
     if (query.cursor) await this.get(userId, conversationId, query.cursor);
     const rows = await this.prisma.aIMessage.findMany({
       where: { conversationId },
-      orderBy: messageOrder,
+      orderBy:
+        query.order === 'desc'
+          ? [{ sequence: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }]
+          : messageOrder,
       take: query.limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
     });

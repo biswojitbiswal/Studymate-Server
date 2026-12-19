@@ -54,7 +54,8 @@
 #   budgets. Stored history is retained; trimming only changes model input.
 # - The current question is never dropped. If it cannot fit, the request fails.
 # - List pagination uses limit (1-100, default 20) and the returned nextCursor.
-#   Conversations are newest activity first; messages are oldest first.
+#   Conversations are newest activity first; messages default to oldest first.
+#   Use order=desc on message history to load the latest messages first.
 # - The message recovery job runs every minute. It recovers saved results,
 #   records failures, and releases abandoned pre-generation turns after
 #   15 minutes. UNKNOWN results can recover after accounting reconciliation.

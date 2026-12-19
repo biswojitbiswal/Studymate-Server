@@ -351,6 +351,29 @@ describe('Conversation APIs and complete assistant flow', () => {
     expect(store.state().aiUsageLog).toHaveLength(1);
   });
 
+  it('supports newest-first history with an older-message cursor', async () => {
+    const conversation = await create();
+    await send(conversation.id, 'One').expect(201);
+    await send(conversation.id, 'Two').expect(201);
+    const first = await request(app.getHttpServer())
+      .get(`${path}/${conversation.id}/messages?limit=2&order=desc`)
+      .set('Authorization', auth())
+      .expect(200);
+    expect(first.body.data.data.map((row) => row.sequence)).toEqual([4, 3]);
+    const next = first.body.data.meta.nextCursor;
+    const second = await request(app.getHttpServer())
+      .get(
+        `${path}/${conversation.id}/messages?limit=2&order=desc&cursor=${next}`,
+      )
+      .set('Authorization', auth())
+      .expect(200);
+    expect(second.body.data.data.map((row) => row.sequence)).toEqual([2, 1]);
+    await request(app.getHttpServer())
+      .get(`${path}/${conversation.id}/messages?order=invalid`)
+      .set('Authorization', auth())
+      .expect(400);
+  });
+
   it('keeps the existing standalone chat endpoint stateless', async () => {
     await request(app.getHttpServer())
       .post('/api/v1/study-assistant/chat')
