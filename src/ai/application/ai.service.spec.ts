@@ -242,6 +242,81 @@ describe('AiService lifecycle', () => {
     expect(provider.generateText).not.toHaveBeenCalled();
   });
 
+  it('trims old whole exchanges to the character budget without changing the current question', async () => {
+    usage.getPolicy.mockResolvedValue({
+      maxInputCharacters: 50,
+      maxInputTokens: 1000,
+      maxOutputTokens: 500,
+    });
+    const current = { role: 'user' as const, content: 'Current question' };
+    const input = {
+      ...request,
+      messages: [
+        { role: 'user' as const, content: 'x'.repeat(100) },
+        { role: 'assistant' as const, content: 'y'.repeat(100) },
+        current,
+      ],
+    };
+    await service.generateText(input, { ...context, trimHistory: true });
+    expect(provider.generateText.mock.calls[0][0].messages).toEqual([current]);
+    expect(input.messages).toHaveLength(3);
+  });
+
+  it('recounts after trimming history to the input-token budget', async () => {
+    provider.countTokens.mockResolvedValueOnce(2000).mockResolvedValueOnce(20);
+    const input = {
+      ...request,
+      messages: [
+        { role: 'user' as const, content: 'Old question' },
+        { role: 'assistant' as const, content: 'Old answer' },
+        request.messages[0],
+      ],
+    };
+    await service.generateText(input, { ...context, trimHistory: true });
+    expect(provider.countTokens).toHaveBeenCalledTimes(2);
+    expect(provider.generateText.mock.calls[0][0].messages).toEqual(
+      request.messages,
+    );
+    expect(usage.checkUsage).toHaveBeenLastCalledWith(
+      'student',
+      'STUDENT',
+      520,
+    );
+  });
+
+  it('trims history to remaining quota while preserving the current question', async () => {
+    usage.checkUsage.mockResolvedValue({ allowed: true, remaining: 550 });
+    provider.countTokens.mockResolvedValueOnce(100).mockResolvedValueOnce(20);
+    const input = {
+      ...request,
+      messages: [
+        { role: 'user' as const, content: 'Old question' },
+        { role: 'assistant' as const, content: 'Old answer' },
+        request.messages[0],
+      ],
+    };
+    await service.generateText(input, { ...context, trimHistory: true });
+    expect(provider.generateText.mock.calls[0][0].messages).toEqual(
+      request.messages,
+    );
+  });
+
+  it('still rejects an oversized current question after trimming all older history', async () => {
+    provider.countTokens.mockResolvedValue(2000);
+    const input = {
+      ...request,
+      messages: [
+        { role: 'user' as const, content: 'Old question' },
+        { role: 'assistant' as const, content: 'Old answer' },
+        request.messages[0],
+      ],
+    };
+    await expect(
+      service.generateText(input, { ...context, trimHistory: true }),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(provider.generateText).not.toHaveBeenCalled();
+  });
+
   it('replays an existing key created by the previous full-prompt fingerprint', async () => {
     const legacy = createHash('sha256')
       .update(

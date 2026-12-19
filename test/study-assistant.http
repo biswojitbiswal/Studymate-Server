@@ -1,0 +1,170 @@
+# Before enabling this backend against a database:
+# 1. Configure DATABASE_URL for a MongoDB replica set (transactions are required).
+# 2. Run npm run db:prepare-ai with the new app stopped. This pushes additive
+#    schema/index changes and fills missing fields in existing usage documents.
+# 3. Set GEMINI_API_KEY, GEMINI_MODEL (default: gemini-2.5-flash).
+# 4. Create a STUDENT usage policy below, or retain/update an existing policy.
+#    No role gets an implicit unlimited allowance when its policy is missing.
+# 5. Start the backend normally.
+#
+# POST /study-assistant/chat remains stateless and backward compatible.
+# Conversation APIs below store questions/answers and load recent completed
+# turns into model input. Streaming is not implemented.
+# AIExecution remains the accounting/idempotency ledger. AIMessage is the
+# conversation history; responses are recovered from the ledger if saving
+# message content fails after generation. Recovery never generates again.
+#
+# Clients should generate a UUID v4 per intentional question and reuse it for
+# network retries. A repeated ID with the same request returns the saved result;
+# a different question using that ID gives 409. Profile/prompt updates do not
+# prevent replaying the original saved result. Omitting requestId is
+# supported, but the client cannot safely retry an ambiguous network failure
+# unless it received the server's requestId. No automatic generation on replay.
+#
+# Each provider attempt reserves input tokens + the capped output allowance.
+# Retryable failed attempts may be billable: unknown usage retains a reservation
+# until verified by an administrator. UNKNOWN numeric zeros are placeholders,
+# not a claim that the request was free. Successful retries do not erase them.
+# Known actual tokens replace reservations in the same original UTC day.
+# Daily totalRequests counts admitted logical requests, not provider attempts.
+# Role RPM is a fixed UTC minute window; existing global throttles also apply.
+# A recovery job settles staged results each minute and marks interrupted
+# attempts UNKNOWN after five minutes; it never calls the model.
+# A crash before a received response can be persisted requires manual review.
+#
+# Optional pricing environment variable (replace illustrative numbers with
+# verified prices for your configured model; USD per million tokens):
+# AI_MODEL_PRICING_JSON={"gemini:gemini-2.5-flash":{"input":1,"output":2}}
+# Costs are estimates; output pricing includes thoughts. Cost is null in the
+# summary if usage is unknown or any request lacks configured pricing.
+# No prompt, email, phone, password, payment data, or raw provider errors are
+# saved to usage logs. Individual response content is stored in AIExecution
+# for replay; choose a retention period before operating at larger scale.
+#
+# Conversation behavior:
+# - Students can access only their own non-deleted study-assistant conversations.
+# - DELETE soft-deletes a conversation, retaining accounting/audit records.
+# - Sending requires a UUID v4 requestId. Reuse it for network retries.
+# - One generation at a time per conversation; another question gets 409.
+# - Reusing a requestId for another question or conversation gets 409.
+# - Messages are stored as paired USER/ASSISTANT records with PENDING,
+#   COMPLETED, FAILED or UNKNOWN status. Failed answer placeholders are empty.
+# - Only the last 20 completed pairs are candidates for prompt history.
+#   Older whole pairs are trimmed further to fit character, token and quota
+#   budgets. Stored history is retained; trimming only changes model input.
+# - The current question is never dropped. If it cannot fit, the request fails.
+# - List pagination uses limit (1-100, default 20) and the returned nextCursor.
+#   Conversations are newest activity first; messages are oldest first.
+# - The message recovery job runs every minute. It recovers saved results,
+#   records failures, and releases abandoned pre-generation turns after
+#   15 minutes. UNKNOWN results can recover after accounting reconciliation.
+
+@baseUrl = http://localhost:3001/api/v1
+@studentToken = replace-with-student-access-token
+@adminToken = replace-with-admin-access-token
+@conversationId = replace-with-conversation-object-id
+@messageId = replace-with-message-object-id
+
+### Create a conversation
+POST {{baseUrl}}/study-assistant/conversations
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+
+{
+  "title": "Quadratic equations"
+}
+
+### List conversations (use meta.nextCursor for subsequent pages)
+GET {{baseUrl}}/study-assistant/conversations?limit=20
+Authorization: Bearer {{studentToken}}
+
+### Conversation details
+GET {{baseUrl}}/study-assistant/conversations/{{conversationId}}
+Authorization: Bearer {{studentToken}}
+
+### Rename a conversation
+PATCH {{baseUrl}}/study-assistant/conversations/{{conversationId}}
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+
+{
+  "title": "Algebra revision"
+}
+
+### Send a question; response includes conversationId, requestId and both messages
+POST {{baseUrl}}/study-assistant/conversations/{{conversationId}}/messages
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+
+{
+  "message": "Explain quadratic equations with an example.",
+  "requestId": "99f1ecb1-4ad2-4e0f-ad8a-e02cd3f62a41"
+}
+
+### Follow-up: completed earlier exchanges are loaded server-side
+POST {{baseUrl}}/study-assistant/conversations/{{conversationId}}/messages
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+
+{
+  "message": "Can you explain that example in simpler terms?",
+  "requestId": "53b845b5-02dc-4d91-9d6e-5e0f592f8542"
+}
+
+### Paginated message history, including pending/failed status
+GET {{baseUrl}}/study-assistant/conversations/{{conversationId}}/messages?limit=20
+Authorization: Bearer {{studentToken}}
+
+### Get one message
+GET {{baseUrl}}/study-assistant/conversations/{{conversationId}}/messages/{{messageId}}
+Authorization: Bearer {{studentToken}}
+
+### Delete a conversation (409 while an answer is processing)
+DELETE {{baseUrl}}/study-assistant/conversations/{{conversationId}}
+Authorization: Bearer {{studentToken}}
+
+### Create policy (ADMIN). Example allowances; adjust for your product.
+POST {{baseUrl}}/ai-usage/limits
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "role": "STUDENT",
+  "maxInputCharacters": 20000,
+  "maxInputTokens": 6000,
+  "maxOutputTokens": 1000,
+  "dailyTokenLimit": 20000,
+  "maxRequestsPerMinute": 5
+}
+
+### Student assistant; identity and profile are loaded server-side.
+POST {{baseUrl}}/study-assistant/chat
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+
+{
+  "message": "Explain quadratic equations with a worked example.",
+  "requestId": "6460f970-a3fc-4e47-b214-f5a50a764145"
+}
+
+### Remaining quota and UTC reset
+GET {{baseUrl}}/ai-usage/me
+Authorization: Bearer {{studentToken}}
+
+### Pending/unknown accounting (ADMIN); oldest 100 attempts
+GET {{baseUrl}}/ai-usage/accounting/pending
+Authorization: Bearer {{adminToken}}
+
+### Reconcile UNKNOWN usage only after verifying provider consumption (ADMIN).
+# Use all zeros only if confirmed that the attempt consumed no tokens.
+# Repeating this operation cannot increment usage twice.
+POST {{baseUrl}}/ai-usage/accounting/replace-with-log-object-id/reconcile
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "inputTokens": 100,
+  "outputTokens": 150,
+  "thoughtsTokens": 50,
+  "totalTokens": 300
+}

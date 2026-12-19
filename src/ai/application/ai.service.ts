@@ -43,13 +43,16 @@ export class AiService {
           request: context.idempotencyInput ?? request,
           role: context.role,
           feature: context.feature,
+          ...(context.conversationId
+            ? { conversationId: context.conversationId }
+            : {}),
         }),
       )
       .digest('hex');
     // Keep keys produced by the earlier full-prompt hash replayable when their
     // original enriched input is unchanged. New keys use stable feature input.
     const legacyFingerprint =
-      context.idempotencyInput === undefined
+      context.idempotencyInput === undefined || context.conversationId
         ? fingerprint
         : createHash('sha256')
             .update(
@@ -73,17 +76,35 @@ export class AiService {
         context.requestId,
         legacyFingerprint,
       );
-    const characters =
-      request.messages.reduce(
+    let workingMessages = [...request.messages];
+    const dropOldestHistory = () => {
+      if (
+        !context.trimHistory ||
+        workingMessages.length < 3 ||
+        workingMessages[0].role !== 'user' ||
+        workingMessages[1].role !== 'assistant'
+      )
+        return false;
+      // Drop whole turns, roughly half at a time, so counting a long history
+      // does not require one external count request for every old message.
+      const turns = Math.max(1, Math.floor((workingMessages.length - 1) / 4));
+      workingMessages = workingMessages.slice(turns * 2);
+      return true;
+    };
+    const countCharacters = () =>
+      workingMessages.reduce(
         (sum, message) => sum + message.content.length,
         0,
       ) + (request.systemInstruction?.length ?? 0);
+    let characters = countCharacters();
     if (
       !request.messages.length ||
       request.messages.some((message) => !message.content.trim())
     ) {
       throw new BadRequestException('AI messages must not be empty.');
     }
+    while (characters > policy.maxInputCharacters && dropOldestHistory())
+      characters = countCharacters();
     if (characters > policy.maxInputCharacters) {
       throw new BadRequestException(
         'AI input exceeds the character limit for your role.',
@@ -95,27 +116,38 @@ export class AiService {
     }
     const boundedRequest = {
       ...request,
+      messages: workingMessages,
       maxOutputTokens: Math.min(requestedOutput, policy.maxOutputTokens),
     };
     // Reject exhausted quotas before asking the provider to count input.
     // This is a lower bound; the exact input count is checked below.
-    await this.usage.checkUsage(
+    const quota = await this.usage.checkUsage(
       context.userId,
       context.role,
       boundedRequest.maxOutputTokens + 1,
     );
     let inputTokens: number;
-    try {
-      inputTokens = await this.retry.execute(() =>
-        this.provider.countTokens(boundedRequest),
-      );
-    } catch (error) {
-      throw this.mapError(error);
-    }
-    if (!Number.isSafeInteger(inputTokens) || inputTokens < 1) {
-      throw new BadGatewayException(
-        'AI provider returned an invalid token count.',
-      );
+    const inputBudget = Number.isFinite(quota.remaining)
+      ? Math.min(
+          policy.maxInputTokens,
+          quota.remaining - boundedRequest.maxOutputTokens,
+        )
+      : policy.maxInputTokens;
+    while (true) {
+      try {
+        inputTokens = await this.retry.execute(() =>
+          this.provider.countTokens(boundedRequest),
+        );
+      } catch (error) {
+        throw this.mapError(error);
+      }
+      if (!Number.isSafeInteger(inputTokens) || inputTokens < 1) {
+        throw new BadGatewayException(
+          'AI provider returned an invalid token count.',
+        );
+      }
+      if (inputTokens <= inputBudget || !dropOldestHistory()) break;
+      boundedRequest.messages = workingMessages;
     }
     if (inputTokens > policy.maxInputTokens) {
       throw new BadRequestException(

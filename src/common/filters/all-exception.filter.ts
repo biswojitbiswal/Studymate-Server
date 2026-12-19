@@ -61,6 +61,15 @@ export class AllExceptionFilter implements ExceptionFilter {
         typeof (response as { requestId?: unknown }).requestId === 'string'
           ? { requestId: (response as { requestId: string }).requestId }
           : {}),
+        ...(typeof response === 'object' &&
+        response !== null &&
+        typeof (response as { conversationId?: unknown }).conversationId ===
+          'string'
+          ? {
+              conversationId: (response as { conversationId: string })
+                .conversationId,
+            }
+          : {}),
       });
     }
 

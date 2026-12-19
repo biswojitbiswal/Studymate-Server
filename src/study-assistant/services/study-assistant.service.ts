@@ -1,19 +1,33 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { Roles } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { AiService } from '../../ai/application/ai.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StudyAssistantDto } from '../dtos/study-assistant.dto';
 import { STUDY_ASSISTANT_SYSTEM_PROMPT } from '../prompts/study-assistant.prompt';
+import { AIMessagesService, AITurn } from '../messages/ai-messages.service';
+import { SendAIMessageDto } from '../messages/dtos/message.dto';
 
 @Injectable()
 export class StudyAssistantService {
+  private readonly logger = new Logger(StudyAssistantService.name);
   constructor(
     private readonly aiService: AiService,
     private readonly prisma: PrismaService,
+    private readonly messages: AIMessagesService,
   ) {}
 
-  async chat(dto: StudyAssistantDto, user: { id: string; role: Roles }) {
+  async chat(
+    dto: StudyAssistantDto,
+    user: { id: string; role: Roles },
+    turn?: AITurn,
+  ) {
     if (user.role !== Roles.STUDENT)
       throw new ForbiddenException(
         'Study assistant is currently available to students.',
@@ -44,9 +58,11 @@ export class StudyAssistantService {
       goals:
         student?.goals.slice(0, 10).map((goal) => goal.slice(0, 300)) ?? [],
     };
+    const history = turn ? await this.messages.getContext(turn) : [];
     return this.aiService.generateText(
       {
         messages: [
+          ...history,
           {
             role: 'user',
             content: JSON.stringify({
@@ -65,7 +81,79 @@ export class StudyAssistantService {
         feature: 'STUDY_ASSISTANT',
         requestId: dto.requestId ?? randomUUID(),
         idempotencyInput: dto.message,
+        ...(turn
+          ? {
+              conversationId: turn.conversationId,
+              messageId: turn.assistantMessage.id,
+              trimHistory: true,
+            }
+          : {}),
       },
     );
+  }
+
+  async sendMessage(
+    conversationId: string,
+    dto: SendAIMessageDto,
+    user: { id: string; role: Roles },
+  ) {
+    if (user.role !== Roles.STUDENT)
+      throw new ForbiddenException(
+        'Study assistant is currently available to students.',
+      );
+    let turn: AITurn | undefined;
+    try {
+      turn = await this.messages.openTurn(user.id, conversationId, dto);
+      if (!turn.created) {
+        turn = await this.messages.recoverTurn(turn);
+        if (turn.assistantMessage.status === 'COMPLETED')
+          return this.messages.toReply(turn);
+        if (['FAILED', 'UNKNOWN'].includes(turn.assistantMessage.status)) {
+          throw new HttpException(
+            {
+              message:
+                'This question could not be completed. Use a new requestId for a new attempt.',
+              conversationId,
+              requestId: dto.requestId,
+            },
+            turn.assistantMessage.failureStatus ?? 503,
+          );
+        }
+        if (await this.messages.hasExecution(turn))
+          throw new ConflictException({
+            message:
+              'This question is still being processed. Retry with the same requestId.',
+            conversationId,
+            requestId: dto.requestId,
+          });
+      }
+      const response = await this.chat(dto, user, turn);
+      return this.messages.toReply(
+        await this.messages.completeTurn(turn, response),
+      );
+    } catch (error) {
+      const status = error instanceof HttpException ? error.getStatus() : 503;
+      if (turn) {
+        try {
+          await this.messages.handleFailure(turn, status);
+        } catch {
+          this.logger.error(
+            `Message persistence pending for ${turn.assistantMessage.id}`,
+          );
+        }
+      }
+      const details =
+        error instanceof HttpException ? error.getResponse() : undefined;
+      const message =
+        typeof details === 'string'
+          ? details
+          : details && typeof details === 'object'
+            ? (details as { message?: unknown }).message
+            : 'The answer could not be completed. Retry with the same requestId.';
+      throw new HttpException(
+        { message, conversationId, requestId: dto.requestId },
+        status,
+      );
+    }
   }
 }

@@ -20,7 +20,7 @@ describe('StudyAssistantService student context', () => {
       },
     };
     ai = { generateText: jest.fn().mockResolvedValue({ content: 'Example' }) };
-    service = new StudyAssistantService(ai, prisma);
+    service = new StudyAssistantService(ai, prisma, {} as any);
   });
 
   it('uses authenticated identity and sends only educational fields with one current message', async () => {

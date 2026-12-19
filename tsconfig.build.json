@@ -8,13 +8,11 @@
     "node_modules",
     "dist",
     "test",
+    "src/**/testing/**",
     "**/*.spec.ts",
     "**/*.e2e-spec.ts"
   ]
 }
-
-
-
 
 // {
 //   "extends": "./tsconfig.json",

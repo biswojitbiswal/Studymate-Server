@@ -8,6 +8,10 @@ async function main() {
   const defaults = {
     AiUsageDaily: { reservedTokens: 0, unpricedRequests: 0, windowRequests: 0 },
     AiUsageLog: { usageKnown: true, reservedTokens: 0 },
+    AIConversation: { nextSequence: 0 },
+    // Legacy messages sort by createdAt/id within sequence zero. New turns
+    // receive increasing sequence numbers without rewriting old content.
+    AIMessage: { sequence: 0, status: 'COMPLETED', updatedAt: '$$NOW' },
   };
   for (const [collection, fields] of Object.entries(defaults)) {
     for (const [field, value] of Object.entries(fields)) {

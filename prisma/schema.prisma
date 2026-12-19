@@ -1268,6 +1268,10 @@ model AIExecution {
   feature        AIFeature
   provider       String
   model          String
+  conversationId String?           @db.ObjectId
+  messageId      String?           @db.ObjectId
+  conversation   AIConversation?   @relation(fields: [conversationId], references: [id])
+  message        AIMessage?        @relation(fields: [messageId], references: [id])
   status         AIExecutionStatus @default(STARTED)
   response       Json?
   failureStatus  Int?
@@ -1279,6 +1283,7 @@ model AIExecution {
 
   @@unique([userId, requestId])
   @@index([status, updatedAt])
+  @@index([conversationId])
 }
 
 model AiUsageLog {
@@ -1351,12 +1356,17 @@ model AIConversation {
 
   title         String
   feature       AIFeature
+  deletedAt     DateTime?
+  nextSequence  Int                 @default(0)
+  activeRequestId String?
+  activeUntil   DateTime?
 
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
 
   messages      AIMessage[]
   usageLogs     AiUsageLog[]
+  executions    AIExecution[]
 
   user          User                @relation(fields: [userId], references: [id])
 
@@ -1370,13 +1380,30 @@ model AIMessage {
 
   role           AIMessageRole
   content        String
+  requestId      String?
+  sequence       Int                @default(0)
+  status         AIMessageStatus    @default(COMPLETED)
+  failureStatus  Int?
+  outcome        String?
 
   createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @default(now()) @updatedAt
 
   conversation   AIConversation     @relation(fields: [conversationId], references: [id])
   usageLogs      AiUsageLog[]
+  executions     AIExecution[]
 
   @@index([conversationId, createdAt])
+  @@index([conversationId, sequence, createdAt, id])
+  @@index([conversationId, requestId, role])
+  @@index([status, updatedAt])
+}
+
+enum AIMessageStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  UNKNOWN
 }
 
 

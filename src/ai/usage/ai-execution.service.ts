@@ -80,6 +80,33 @@ export class AIExecutionService {
       });
       if (existing) return { execution: existing, created: false };
 
+      if (context.conversationId) {
+        const conversation = await tx.aIConversation.findFirst({
+          where: {
+            id: context.conversationId,
+            userId: context.userId,
+            feature: context.feature,
+            activeRequestId: context.requestId,
+            OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }],
+          },
+        });
+        const message = context.messageId
+          ? await tx.aIMessage.findFirst({
+              where: {
+                id: context.messageId,
+                conversationId: context.conversationId,
+                requestId: context.requestId,
+                role: 'ASSISTANT',
+                status: 'PENDING',
+              },
+            })
+          : null;
+        if (!conversation || !message)
+          throw new ConflictException(
+            'The conversation request is no longer active.',
+          );
+      }
+
       const policy = await this.limits.findEnabledByRole(context.role, tx);
       const now = new Date();
       const date = utcDay(now);
@@ -113,6 +140,8 @@ export class AIExecutionService {
           feature: context.feature,
           provider,
           model,
+          conversationId: context.conversationId,
+          messageId: context.messageId,
         },
       });
       return { execution, created: true };
@@ -160,6 +189,8 @@ export class AIExecutionService {
           feature: execution.feature,
           provider: execution.provider,
           model: execution.model,
+          conversationId: execution.conversationId,
+          messageId: execution.messageId,
           attempt,
           status: 'PENDING',
           usageKnown: false,
