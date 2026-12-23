@@ -1,0 +1,29 @@
+# Streaming chat uses POST + Authorization, not a browser EventSource URL.
+# Use a STUDENT token and an owned conversation ID.
+@baseUrl = http://localhost:5000/api/v1
+@studentToken = replace-with-student-access-token
+@conversationId = replace-with-owned-conversation-object-id
+
+### Stream a question; reuse this exact UUID/body to recover an uncertain answer.
+POST {{baseUrl}}/study-assistant/conversations/{{conversationId}}/messages/stream
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+Accept: text/event-stream
+
+{
+  "message": "Explain fractions with a simple example.",
+  "requestId": "35aa78a5-8d4f-4b14-baf7-2f69cdc1fa98"
+}
+
+# SSE frames:
+# start: { conversationId, requestId }
+# delta: { conversationId, requestId, text }
+# complete: { conversationId, requestId, userMessage, assistantMessage }
+# error: { conversationId, requestId, status, message }
+# Comments are keep-alives. A completed answer is authoritative only after
+# 'complete' or a later messages GET returns status COMPLETED.
+# Auth/validation/ownership errors before stream start use regular HTTP errors.
+# After start, errors use SSE 'error' with status; transport status remains 200.
+# Disconnecting stops delivery; generation/accounting continue on the server.
+# Streaming generation is never automatically retried. Unknown usage stays
+# reserved for reconciliation. Partial previews never enter conversation context.

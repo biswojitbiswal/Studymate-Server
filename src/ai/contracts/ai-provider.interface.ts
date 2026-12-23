@@ -7,4 +7,8 @@ export interface AiProvider {
   readonly model: string;
   countTokens(request: AiRequest): Promise<number>;
   generateText(request: AiRequest): Promise<AiResponse>;
+  generateTextStream?(
+    request: AiRequest,
+    onDelta: (text: string) => void,
+  ): Promise<AiResponse>;
 }

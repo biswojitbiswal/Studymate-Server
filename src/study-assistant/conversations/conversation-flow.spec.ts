@@ -13,6 +13,7 @@ import { AIMessagesService } from '../messages/ai-messages.service';
 import { AIExecutionService } from '../../ai/usage/ai-execution.service';
 import { ResponseInterceptor } from '../../common/interceptors/response.interceptor';
 import { AllExceptionFilter } from '../../common/filters/all-exception.filter';
+import type { AddressInfo } from 'node:net';
 import { memoryPrisma } from '../testing/memory-prisma';
 
 jest.mock('@google/genai', () => ({ GoogleGenAI: jest.fn() }));
@@ -25,6 +26,7 @@ describe('Conversation APIs and complete assistant flow', () => {
     model: 'test',
     countTokens: jest.fn(),
     generateText: jest.fn(),
+    generateTextStream: jest.fn(),
   };
   let app: NestExpressApplication;
   let messages: AIMessagesService;
@@ -101,6 +103,139 @@ describe('Conversation APIs and complete assistant flow', () => {
         totalTokens: 150,
       },
     }));
+    provider.generateTextStream.mockImplementation(async (input, onDelta) => {
+      const result = await provider.generateText(input);
+      onDelta(result.content);
+      return result;
+    });
+  });
+
+  const streamURL = (id: string) =>
+    `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}${path}/${id}/messages/stream`;
+  const streamingFetch = (id: string, requestId: string) =>
+    fetch(streamURL(id), {
+      method: 'POST',
+      headers: { Authorization: auth(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Explain scope', requestId }),
+    });
+
+  it('delivers deltas before completion, saves/settles once, and replays the saved answer', async () => {
+    const conversation = await create();
+    const requestId = randomUUID();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    provider.generateTextStream.mockImplementation(async (input, onDelta) => {
+      onDelta('Visible partial');
+      await gate;
+      return provider.generateText(input);
+    });
+    const response = await streamingFetch(conversation.id, requestId);
+    const reader = response.body!.getReader();
+    let text = '';
+    try {
+      while (!text.includes('event: delta')) {
+        const chunk = await reader.read();
+        if (chunk.done) throw new Error(`Stream ended before delta: ${text}`);
+        text += new TextDecoder().decode(chunk.value);
+      }
+      expect(store.state().aIMessage[1].status).toBe('PENDING');
+      release();
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        text += new TextDecoder().decode(chunk.value);
+      }
+      expect(text).toContain('event: complete');
+      expect(store.state().aIMessage[1]).toMatchObject({
+        status: 'COMPLETED',
+        content: 'Answer: Explain scope',
+      });
+      expect(store.state().aiUsageDaily[0]).toMatchObject({
+        totalToken: 150,
+        reservedTokens: 0,
+      });
+      expect(
+        await (await streamingFetch(conversation.id, requestId)).text(),
+      ).toContain('event: complete');
+      expect(provider.generateTextStream).toHaveBeenCalledTimes(1);
+      expect(store.state().aIMessage).toHaveLength(2);
+      expect(store.state().aiUsageLog).toHaveLength(1);
+    } finally {
+      release();
+      await reader.cancel();
+    }
+  });
+
+  it('keeps an interrupted provider stream uncertain and reserved without automatically generating again', async () => {
+    const conversation = await create();
+    const requestId = randomUUID();
+    provider.generateTextStream.mockImplementation(async (_input, onDelta) => {
+      onDelta('Partial');
+      throw new Error('network interruption');
+    });
+    const response = await streamingFetch(conversation.id, requestId);
+    expect(await response.text()).toContain('event: error');
+    expect(store.state().aIExecution[0].status).toBe('UNKNOWN');
+    expect(store.state().aIMessage[1].status).toBe('UNKNOWN');
+    expect(store.state().aiUsageLog[0].status).toBe('UNKNOWN');
+    expect(store.state().aiUsageDaily[0].reservedTokens).toBeGreaterThan(0);
+    expect((await streamingFetch(conversation.id, requestId)).status).toBe(503);
+    expect(provider.generateTextStream).toHaveBeenCalledTimes(1);
+  });
+
+  it('finishes persistence after a browser disconnect and recovers through the same request ID', async () => {
+    const conversation = await create();
+    const requestId = randomUUID();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    provider.generateTextStream.mockImplementation(async (input, onDelta) => {
+      onDelta('Partial');
+      await gate;
+      onDelta(' remaining');
+      return provider.generateText(input);
+    });
+    const response = await streamingFetch(conversation.id, requestId);
+    const reader = response.body!.getReader();
+    try {
+      let seen = '';
+      while (!seen.includes('event: delta')) {
+        const chunk = await reader.read();
+        if (chunk.done) throw new Error(`Stream ended before delta: ${seen}`);
+        seen += new TextDecoder().decode(chunk.value);
+      }
+      await reader.cancel();
+    } finally {
+      release();
+    }
+    for (
+      let i = 0;
+      i < 100 && store.state().aIMessage[1].status !== 'COMPLETED';
+      i++
+    )
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(store.state().aIMessage[1].status).toBe('COMPLETED');
+    expect(
+      await (await streamingFetch(conversation.id, requestId)).text(),
+    ).toContain('event: complete');
+    expect(provider.generateTextStream).toHaveBeenCalledTimes(1);
+    expect(store.state().aiUsageDaily[0].totalToken).toBe(150);
+  });
+
+  it('enforces streaming ownership and quota before generation', async () => {
+    const conversation = await create('Private', other);
+    expect((await streamingFetch(conversation.id, randomUUID())).status).toBe(
+      404,
+    );
+    const owned = await create();
+    store.state().aIUsageLimit[0].dailyTokenLimit = 1;
+    const response = await streamingFetch(owned.id, randomUUID());
+    expect(await response.text()).toContain('"status":429');
+    expect(provider.generateTextStream).not.toHaveBeenCalled();
+    expect(provider.countTokens).not.toHaveBeenCalled();
   });
 
   it('creates, lists, renames, and soft-deletes owned conversations', async () => {

@@ -2,7 +2,10 @@ import { GoogleGenAI } from '@google/genai';
 import { GeminiProvider } from './gemini.provider';
 import { GeminiMapper } from './gemini.mapper';
 
-jest.mock('@google/genai', () => ({ GoogleGenAI: jest.fn() }));
+jest.mock('@google/genai', () => ({
+  ...jest.requireActual('@google/genai'),
+  GoogleGenAI: jest.fn(),
+}));
 
 describe('GeminiProvider request mapping', () => {
   let provider: GeminiProvider;
@@ -14,6 +17,7 @@ describe('GeminiProvider request mapping', () => {
       models: {
         countTokens: jest.fn().mockResolvedValue({ totalTokens: 45 }),
         generateContent: jest.fn().mockResolvedValue({ text: 'Answer' }),
+        generateContentStream: jest.fn(),
       },
     };
     (GoogleGenAI as jest.Mock).mockImplementation(() => sdk);
@@ -62,4 +66,84 @@ describe('GeminiProvider request mapping', () => {
       ).rejects.toMatchObject({ status: 502 });
     },
   );
+
+  it('streams visible text, excludes thoughts, and uses final cumulative usage once', async () => {
+    sdk.models.generateContentStream.mockResolvedValue(
+      (async function* () {
+        yield {
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { text: 'private thought', thought: true },
+                  { text: 'Hello ' },
+                ],
+              },
+            },
+          ],
+          usageMetadata: {
+            promptTokenCount: 10,
+            candidatesTokenCount: 1,
+            totalTokenCount: 11,
+          },
+        };
+        yield {
+          candidates: [
+            { content: { parts: [{ text: '世界' }] }, finishReason: 'STOP' },
+          ],
+          usageMetadata: {
+            promptTokenCount: 10,
+            candidatesTokenCount: 3,
+            thoughtsTokenCount: 2,
+            totalTokenCount: 15,
+          },
+        };
+      })(),
+    );
+    const delta = jest.fn();
+    const result = await provider.generateTextStream(
+      { messages: [{ role: 'user', content: 'Hi' }] },
+      delta,
+    );
+    expect(delta.mock.calls.map(([text]) => text)).toEqual(['Hello ', '世界']);
+    expect(result).toMatchObject({
+      content: 'Hello 世界',
+      outcome: 'success',
+      usage: {
+        inputTokens: 10,
+        outputTokens: 3,
+        thoughtsTokens: 2,
+        totalTokens: 15,
+      },
+    });
+    expect(
+      sdk.models.generateContentStream.mock.calls[0][0].config,
+    ).toMatchObject({ candidateCount: 1, automaticContinuation: false });
+  });
+
+  it('marks an unexpectedly ended or interrupted stream as uncertain even if its last error is a rejection', async () => {
+    sdk.models.generateContentStream.mockResolvedValue(
+      (async function* () {
+        yield { candidates: [{ content: { parts: [{ text: 'Partial' }] } }] };
+        throw { status: 429, message: 'late error' };
+      })(),
+    );
+    await expect(
+      provider.generateTextStream(
+        { messages: [{ role: 'user', content: 'Hi' }] },
+        () => {},
+      ),
+    ).rejects.toMatchObject({ statusCode: 502, retryable: false });
+    sdk.models.generateContentStream.mockResolvedValue(
+      (async function* () {
+        yield { candidates: [{ content: { parts: [{ text: 'Partial' }] } }] };
+      })(),
+    );
+    await expect(
+      provider.generateTextStream(
+        { messages: [{ role: 'user', content: 'Hi' }] },
+        () => {},
+      ),
+    ).rejects.toMatchObject({ statusCode: 502 });
+  });
 });

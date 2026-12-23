@@ -35,7 +35,12 @@ export class AiService {
   async generateText(
     request: AiRequest,
     context: AiExecutionContext,
+    onDelta?: (text: string) => void,
   ): Promise<AiResponse & { requestId: string }> {
+    if (onDelta && !this.provider.generateTextStream)
+      throw new ServiceUnavailableException(
+        'Streaming is unavailable for this provider.',
+      );
     const policy = await this.usage.getPolicy(context.role);
     const fingerprint = createHash('sha256')
       .update(
@@ -174,30 +179,56 @@ export class AiService {
     let logId: string | undefined;
     let response: AiResponse;
     try {
-      response = await this.retry.execute(
-        () => this.provider.generateText(boundedRequest),
-        {
-          beforeAttempt: async (attempt) => {
-            const log = await this.executions.reserveAttempt(
-              execution,
-              context.role,
-              estimatedTokens,
-              attempt,
-            );
-            logId = log.id;
+      if (onDelta) {
+        const log = await this.executions.reserveAttempt(
+          execution,
+          context.role,
+          estimatedTokens,
+          1,
+        );
+        logId = log.id;
+        try {
+          response = await this.provider.generateTextStream!(
+            boundedRequest,
+            onDelta,
+          );
+        } catch (error) {
+          await this.executions.settleAttempt(logId!, undefined, error);
+          throw error;
+        }
+      } else
+        response = await this.retry.execute(
+          () => this.provider.generateText(boundedRequest),
+          {
+            beforeAttempt: async (attempt) => {
+              const log = await this.executions.reserveAttempt(
+                execution,
+                context.role,
+                estimatedTokens,
+                attempt,
+              );
+              logId = log.id;
+            },
+            onFailure: async (error) => {
+              await this.executions.settleAttempt(logId!, undefined, error);
+            },
           },
-          onFailure: async (error) => {
-            await this.executions.settleAttempt(logId!, undefined, error);
-          },
-        },
-      );
+        );
     } catch (error) {
       const mapped = this.mapError(error);
       try {
-        await this.executions.fail(
-          execution.id,
-          mapped instanceof HttpException ? mapped.getStatus() : 503,
-        );
+        const status =
+          mapped instanceof HttpException ? mapped.getStatus() : 503;
+        if (onDelta) {
+          const rejected =
+            error instanceof AiProviderException &&
+            [400, 401, 403, 404, 429].includes(error.statusCode ?? 0);
+          await this.executions.fail(
+            execution.id,
+            status,
+            !!logId && !rejected,
+          );
+        } else await this.executions.fail(execution.id, status);
       } catch {
         this.logger.error(
           `Could not persist failure for AI execution ${execution.id}`,

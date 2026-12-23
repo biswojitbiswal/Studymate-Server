@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import { GenerateContentResponse, GoogleGenAI } from '@google/genai';
 import { BadGatewayException, Injectable } from '@nestjs/common';
 import { AiProvider } from 'ai/contracts/ai-provider.interface';
 import { GeminiMapper } from './gemini.mapper';
@@ -6,6 +6,7 @@ import { AiRequest } from 'ai/contracts/ai-request.interface';
 import { AiResponse } from 'ai/contracts/ai-response.interface';
 import { AiErrorMapper } from 'ai/errors/ai-error.mapper';
 import { AI_PROVIDER_TYPE } from 'ai/ai.constant';
+import { AiProviderException } from '../../exceptions/ai-provider.exception';
 
 @Injectable()
 export class GeminiProvider implements AiProvider {
@@ -49,6 +50,7 @@ export class GeminiProvider implements AiProvider {
           temperature: request.temperature,
           maxOutputTokens: request.maxOutputTokens,
           candidateCount: 1,
+          automaticContinuation: false,
         },
       });
 
@@ -102,5 +104,73 @@ export class GeminiProvider implements AiProvider {
       );
     }
     return totalTokens!;
+  }
+
+  async generateTextStream(
+    request: AiRequest,
+    onDelta: (text: string) => void,
+  ): Promise<AiResponse> {
+    let receivedChunk = false;
+    try {
+      const stream = await this.genAi.models.generateContentStream({
+        model: this.model,
+        contents: request.messages.map((message) => ({
+          role: message.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: message.content }],
+        })),
+        config: {
+          systemInstruction: request.systemInstruction,
+          temperature: request.temperature,
+          maxOutputTokens: request.maxOutputTokens,
+          candidateCount: 1,
+          automaticContinuation: false,
+          abortSignal: AbortSignal.timeout(120_000),
+          httpOptions: { timeout: 120_000, retryOptions: { attempts: 1 } },
+        },
+      });
+      let content = '';
+      const final = new GenerateContentResponse();
+      let finishReason: NonNullable<
+        GenerateContentResponse['candidates']
+      >[number]['finishReason'];
+      for await (const chunk of stream) {
+        receivedChunk = true;
+        // Thought parts are accounting data, not text to show the student.
+        const delta =
+          chunk.candidates?.[0]?.content?.parts
+            ?.filter((part) => !part.thought)
+            .map((part) => part.text ?? '')
+            .join('') ?? '';
+        content += delta;
+        if (delta) onDelta(delta);
+        if (chunk.usageMetadata) final.usageMetadata = chunk.usageMetadata;
+        if (chunk.promptFeedback) final.promptFeedback = chunk.promptFeedback;
+        if (chunk.candidates?.[0]?.finishReason)
+          finishReason = chunk.candidates[0].finishReason;
+      }
+      if (!finishReason && !final.promptFeedback?.blockReason)
+        throw new Error(
+          'The AI stream ended before a final result was received.',
+        );
+      final.candidates = [
+        {
+          finishReason,
+          content: { role: 'model', parts: [{ text: content }] },
+        },
+      ];
+      // Stream usage metadata is cumulative. Use its last value, never a sum.
+      return this.geminiMapper.toAiResponse(final, this.model);
+    } catch (error) {
+      if (receivedChunk)
+        throw new AiProviderException(
+          'The AI stream was interrupted.',
+          this.provider,
+          502,
+          false,
+          error,
+          'NETWORK_ERROR',
+        );
+      throw AiErrorMapper.toProviderException(error, this.provider);
+    }
   }
 }

@@ -349,11 +349,11 @@ export class AIExecutionService {
     return response;
   }
 
-  async fail(executionId: string, status: number) {
+  async fail(executionId: string, status: number, uncertain = false) {
     await this.prisma.aIExecution.updateMany({
       where: { id: executionId, status: 'STARTED' },
       data: {
-        status: 'FAILED',
+        status: uncertain ? 'UNKNOWN' : 'FAILED',
         failureStatus: status,
       },
     });

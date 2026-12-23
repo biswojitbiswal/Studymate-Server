@@ -27,6 +27,7 @@ export class StudyAssistantService {
     dto: StudyAssistantDto,
     user: { id: string; role: Roles },
     turn?: AITurn,
+    onDelta?: (text: string) => void,
   ) {
     if (user.role !== Roles.STUDENT)
       throw new ForbiddenException(
@@ -89,6 +90,7 @@ export class StudyAssistantService {
             }
           : {}),
       },
+      onDelta,
     );
   }
 
@@ -96,6 +98,7 @@ export class StudyAssistantService {
     conversationId: string,
     dto: SendAIMessageDto,
     user: { id: string; role: Roles },
+    stream?: { onStart: () => void; onDelta: (text: string) => void },
   ) {
     if (user.role !== Roles.STUDENT)
       throw new ForbiddenException(
@@ -112,7 +115,9 @@ export class StudyAssistantService {
           throw new HttpException(
             {
               message:
-                'This question could not be completed. Use a new requestId for a new attempt.',
+                turn.assistantMessage.status === 'UNKNOWN'
+                  ? 'This answer could not be confirmed yet. Retry with the same requestId.'
+                  : 'This question could not be completed. Use a new requestId for a new attempt.',
               conversationId,
               requestId: dto.requestId,
             },
@@ -127,7 +132,8 @@ export class StudyAssistantService {
             requestId: dto.requestId,
           });
       }
-      const response = await this.chat(dto, user, turn);
+      stream?.onStart();
+      const response = await this.chat(dto, user, turn, stream?.onDelta);
       return this.messages.toReply(
         await this.messages.completeTurn(turn, response),
       );
